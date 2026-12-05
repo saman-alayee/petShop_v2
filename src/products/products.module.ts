@@ -1,0 +1,16 @@
+import { Module } from '@nestjs/common';
+import { AdminProductsController } from './admin-products.controller';
+import { MeProductsController } from './me-products.controller';
+import { ProductsController } from './products.controller';
+import { ProductsService } from './products.service';
+
+@Module({
+  controllers: [
+    ProductsController,
+    MeProductsController,
+    AdminProductsController,
+  ],
+  providers: [ProductsService],
+  exports: [ProductsService],
+})
+export class ProductsModule {}

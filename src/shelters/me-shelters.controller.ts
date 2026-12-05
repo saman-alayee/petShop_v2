@@ -1,0 +1,57 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Put,
+  Query,
+} from '@nestjs/common';
+import {
+  CurrentAuth,
+  RequirePermissions,
+} from '../auth/decorators/auth.decorators';
+import type { AccessClaims } from '../auth/services/token.service';
+import { shelterInputSchema } from './dto/shelters.schemas';
+import { SheltersService } from './shelters.service';
+
+@Controller('me/shelters')
+export class MeSheltersController {
+  constructor(private readonly shelters: SheltersService) {}
+
+  @RequirePermissions('shelters.read')
+  @Get()
+  list(@CurrentAuth() auth: AccessClaims, @Query() query: unknown) {
+    return this.shelters.meList(auth, query);
+  }
+
+  @RequirePermissions('shelters.read')
+  @Get(':idOrSlug')
+  get(@CurrentAuth() auth: AccessClaims, @Param('idOrSlug') idOrSlug: string) {
+    return this.shelters.meGet(auth, idOrSlug);
+  }
+
+  @RequirePermissions('shelters.update')
+  @Put(':idOrSlug')
+  update(
+    @CurrentAuth() auth: AccessClaims,
+    @Param('idOrSlug') idOrSlug: string,
+    @Body() body: unknown,
+  ) {
+    return this.shelters.meUpdate(
+      auth,
+      idOrSlug,
+      shelterInputSchema.parse(body),
+    );
+  }
+
+  @RequirePermissions('shelters.delete')
+  @Delete(':idOrSlug')
+  async remove(
+    @CurrentAuth() auth: AccessClaims,
+    @Param('idOrSlug') idOrSlug: string,
+  ) {
+    await this.shelters.meDelete(auth, idOrSlug);
+    return { ok: true };
+  }
+}

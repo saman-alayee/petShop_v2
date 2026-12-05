@@ -1,0 +1,10 @@
+node_modules
+dist
+coverage
+storage
+.env
+*.log
+.DS_Store
+openapi.generated.json
+.rar-inspect
+backend

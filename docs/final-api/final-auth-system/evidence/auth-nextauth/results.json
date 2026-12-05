@@ -1,0 +1,243 @@
+{
+  "date": "2026-11-17T14:32:17.940Z",
+  "scope": "frontend real-protocol integration against a local fixture backend; NOT backend security verification",
+  "appOrigin": "http://localhost:3010",
+  "fixtureOrigin": "http://127.0.0.1:55612",
+  "backendCalls": {
+    "signIn": 3,
+    "register": 2,
+    "session": 43,
+    "permissions": 39,
+    "signOut": 1
+  },
+  "passed": 45,
+  "failed": 0,
+  "total": 45,
+  "results": [
+    {
+      "name": "anonymous /fa/admin redirects to localized sign-in",
+      "ok": true,
+      "detail": "http://localhost:3010/fa/account/sign-in?continuation=%2Ffa%2Fadmin"
+    },
+    {
+      "name": "anonymous /en/dashboard redirects to localized sign-in",
+      "ok": true,
+      "detail": "http://localhost:3010/en/account/sign-in?continuation=%2Fen%2Fdashboard"
+    },
+    {
+      "name": "credential POST without CSRF token creates no session",
+      "ok": true,
+      "detail": "status=302"
+    },
+    {
+      "name": "fa admin sign-in creates authenticated session",
+      "ok": true,
+      "detail": "{\"id\":\"fixture-admin\",\"role\":\"admin\",\"status\":\"active\",\"expiresAt\":\"2026-11-17T15:01:18.690Z\",\"permissions\":[\"admin.read\",\"orders.read\",\"products.read\",\"pets.read\",\"shelters.read\",\"sellers.read\",\"finance.read\",\"users.read\",\"reports.read\",\"moderation.read\",\"blog.read\",\"activity.read\"]}"
+    },
+    {
+      "name": "session cookie is HttpOnly + SameSite=Lax",
+      "ok": true,
+      "detail": "{\"httpOnly\":true,\"sameSite\":\"Lax\"}"
+    },
+    {
+      "name": "public session exposes no access/refresh tokens",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "session carries backend-verified permissions",
+      "ok": true,
+      "detail": "12 grants"
+    },
+    {
+      "name": "backend session+permissions GETs ran on JWT read",
+      "ok": true,
+      "detail": "session=3 permissions=3"
+    },
+    {
+      "name": "session token unreadable from document.cookie (HttpOnly)",
+      "ok": true,
+      "detail": "(empty)"
+    },
+    {
+      "name": "granted admin renders /fa/admin",
+      "ok": true,
+      "detail": "h1=1"
+    },
+    {
+      "name": "granted admin renders /fa/admin/orders",
+      "ok": true,
+      "detail": "h1=1"
+    },
+    {
+      "name": "granted admin renders /fa/admin/moderation",
+      "ok": true,
+      "detail": "h1=1"
+    },
+    {
+      "name": "en seller sign-in authenticates with providerId",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "seller renders /en/dashboard",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "en locale renders LTR",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "seller renders own-scoped /en/dashboard/wallet",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "seller denied /en/admin (role gate)",
+      "ok": true,
+      "detail": "http://localhost:3010/en/admin body=Account access is unavailable\n\nThis account action is currently unavailable. Please try again later.\n\nThis page does not change your account. Marketplace content is demonstration data, not live invent"
+    },
+    {
+      "name": "customer sign-in authenticates without panel grants",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "customer denied /en/admin",
+      "ok": true,
+      "detail": "http://localhost:3010/en/admin body=Account access is unavailable\n\nThis account action is currently unavailable. Please try again later.\n\nThis page does not change your account. Marketplace content is demonstration data, not live invent"
+    },
+    {
+      "name": "customer denied /en/dashboard",
+      "ok": true,
+      "detail": "http://localhost:3010/en/dashboard body=Account access is unavailable\n\nThis account action is currently unavailable. Please try again later.\n\nThis page does not change your account. Marketplace content is demonstration data, not live invent"
+    },
+    {
+      "name": "backend grant removal empties live permissions and denies panel (no refresh)",
+      "ok": true,
+      "detail": "permissions=[] body=Account access is unavailable\n\nThis account action is currently unavailable. Please try again later.\n\nThis page does not change your account. Marketpl"
+    },
+    {
+      "name": "backend token revocation invalidates live session",
+      "ok": true,
+      "detail": "http://localhost:3010/en/account/sign-in?callbackUrl=%2Fen%2Fdashboard"
+    },
+    {
+      "name": "logout clears session and cookie",
+      "ok": true,
+      "detail": "{}"
+    },
+    {
+      "name": "logout called backend revoke",
+      "ok": true,
+      "detail": "signOut calls=1"
+    },
+    {
+      "name": "panel gated again after logout",
+      "ok": true,
+      "detail": "http://localhost:3010/fa/account/sign-in?continuation=%2Ffa%2Fadmin"
+    },
+    {
+      "name": "registration succeeds and navigates to sign-in without creating a session",
+      "ok": true,
+      "detail": "{}"
+    },
+    {
+      "name": "duplicate registration shows inline error, stays anonymous",
+      "ok": true,
+      "detail": "حسابی با این ایمیل از قبل وجود دارد. به جای آن وارد شوید. | url=http://localhost:3010/fa/account/register"
+    },
+    {
+      "name": "wrong password fails inline without session",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "suspended account fails inline without session",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "sign-in fa/light/320px no overflow, form visible",
+      "ok": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "sign-in fa/light/375px no overflow, form visible",
+      "ok": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "sign-in fa/light/768px no overflow, form visible",
+      "ok": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "sign-in fa/light/1440px no overflow, form visible",
+      "ok": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "sign-in fa/dark/320px no overflow, form visible",
+      "ok": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "sign-in fa/dark/375px no overflow, form visible",
+      "ok": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "sign-in fa/dark/768px no overflow, form visible",
+      "ok": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "sign-in fa/dark/1440px no overflow, form visible",
+      "ok": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "sign-in en/light/320px no overflow, form visible",
+      "ok": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "sign-in en/light/375px no overflow, form visible",
+      "ok": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "sign-in en/light/768px no overflow, form visible",
+      "ok": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "sign-in en/light/1440px no overflow, form visible",
+      "ok": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "sign-in en/dark/320px no overflow, form visible",
+      "ok": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "sign-in en/dark/375px no overflow, form visible",
+      "ok": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "sign-in en/dark/768px no overflow, form visible",
+      "ok": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "sign-in en/dark/1440px no overflow, form visible",
+      "ok": true,
+      "detail": "overflow=0px"
+    }
+  ]
+}

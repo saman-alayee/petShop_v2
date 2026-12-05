@@ -1,0 +1,883 @@
+openapi: 3.1.0
+info:
+  title: Pet Marketplace — Backend Auth API
+  version: 1.0.0-proposed
+  summary: PROPOSED first-party authentication contract for the NextAuth v4 frontend.
+  description: |
+    Backend business endpoints consumed by the NextAuth-based frontend
+    (next-auth 4.24.15, JWT session strategy). The backend is authoritative for
+    credential validation, password storage, account status, token issuance and
+    revocation, role/permission assignment, ownership, and audit logging.
+
+    Status: PROPOSED selected target, not implemented/verified backend behavior.
+    No live backend exists. Without API_BASE_URL the client throws NOT_CONFIGURED;
+    current source also needs server-only isolation and relative auth/... service paths.
+    Login requires a complete envelope; every real-session JWT read verifies session
+    and effective grants. Automatic refresh is DISABLED, including RSC getServerSession.
+    Unresolved backend decisions OQ-AUTH-1 through OQ-AUTH-9 are in audit/OPEN_QUESTIONS.md.
+    Recovery/reset/verification/profile/refresh are existing proposals, not selected UI integrations.
+
+    NextAuth protocol endpoints (/api/auth/*) are frontend-owned framework routes
+    and are deliberately NOT part of this backend contract. MFA and authenticated
+    password change are recommendations only and are not specified here.
+
+    Conventions: strict objects (additionalProperties: false), ISO 8601 date-times,
+    omission instead of null for absent optional fields, application/problem+json
+    errors, x-request-id and retry-after headers. Money is not used by auth endpoints.
+  contact:
+    name: Pet Marketplace engineering
+  license:
+    name: Proprietary — demonstration project
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: https://api.example.invalid
+    description: Placeholder origin — the real backend origin is configured server-side via API_BASE_URL (never committed, never NEXT_PUBLIC_*).
+security: []
+tags:
+  - name: credentials
+    description: Registration, sign-in, sign-out
+  - name: password
+    description: Recovery and reset
+  - name: verification
+    description: Account verification (requirement UNCONFIRMED — OQ-AUTH-2)
+  - name: tokens
+    description: Token refresh (semantics UNCONFIRMED — OQ-AUTH-1/5)
+  - name: identity
+    description: Current session, user, effective permissions
+paths:
+  /auth/register:
+    post:
+      tags: [credentials]
+      operationId: registerAccount
+      summary: Create a first-party account (default role customer)
+      description: |
+        Selected target calls the server-only service from a validating server action.
+        Duplicate email is 409 (deliberate trade-off). AuthSession response establishes
+        NO NextAuth session; navigate to sign-in without auto-login. Wire status remains
+        active/suspended; pending_verification requires a separate confirmed contract
+        change (OQ-AUTH-2). Backend hashes passwords; never log or return passwords.
+        Current password minimum is 12; NIST 15-character single-factor policy is an
+        unresolved backend upgrade (OQ-AUTH-8), not a compliance claim.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistrationInput'
+            examples:
+              valid:
+                value:
+                  name: Sara Ahmadi
+                  email: sara@example.com
+                  password: correct-horse-battery-staple
+      responses:
+        '201':
+          description: Account created; session payload returned (no token envelope at registration).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSession'
+              examples:
+                active:
+                  value:
+                    userId: u_123
+                    role: customer
+                    status: active
+                    expiresAt: '2026-11-18T12:00:00Z'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Server'
+  /auth/sign-in:
+    post:
+      tags: [credentials]
+      operationId: signIn
+      summary: Validate credentials and issue identity with a complete token envelope
+      description: |
+        Selected target, PROPOSED backend: server-only NextAuth authorize() call.
+        Generic 401 for unknown identifier/wrong password; restricted accounts 403
+        (OQ-AUTH-4). All four token fields are mandatory; session-only responses are
+        rejected by the provider. Validate active unexpired identity and bind the
+        absolute application deadline to min(expiresAt, accessTokenExpiresAt, login+24h).
+        Verify session and effective grants before accepting login. No automatic refresh.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CredentialInput'
+            examples:
+              valid:
+                value:
+                  identifier: sara@example.com
+                  password: correct-horse-battery-staple
+      responses:
+        '200':
+          description: Active identity plus complete required token envelope; example assumes login at 2026-11-17T12:00:00Z.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignInResponse'
+              examples:
+                withEnvelope:
+                  value:
+                    userId: u_123
+                    role: seller
+                    providerId: p_9
+                    status: active
+                    expiresAt: '2026-11-18T12:00:00Z'
+                    accessToken: eyJexample-access
+                    accessTokenExpiresAt: '2026-11-17T12:15:00Z'
+                    refreshToken: rt_example
+                    refreshTokenExpiresAt: '2026-12-17T12:00:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Server'
+  /auth/sign-out:
+    post:
+      tags: [credentials]
+      operationId: signOut
+      summary: Revoke the caller's backend session / refresh family (idempotent)
+      description: |
+        Best-effort single server-side call from events.signOut, timeout 10 seconds,
+        no retry. NextAuth awaits the event before returning cookie cleanup. Failure
+        cannot prove remote revocation; local sign-out still completes. Backend must
+        securely bind the bearer to its session family and allow revocation despite
+        bearer expiry (OQ-AUTH-1), without authorizing other expired-token operations.
+        Already revoked families return 204; missing/unverifiable material returns 401.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Session revoked or already absent.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/Server'
+  /auth/recovery:
+    post:
+      tags: [password]
+      operationId: requestPasswordRecovery
+      summary: Request a password reset (enumeration-safe)
+      description: |
+        Always 202 for well-formed input regardless of account existence. The reset
+        token is delivered out-of-band, stored hashed, single-use, short-lived
+        (≤ 15 min recommended), and never returned in the response.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecoveryInput'
+            examples:
+              valid:
+                value:
+                  identifier: sara@example.com
+      responses:
+        '202':
+          description: Request accepted (uniform for known and unknown identifiers).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Acknowledgement'
+              examples:
+                accepted:
+                  value:
+                    accepted: true
+        '422':
+          $ref: '#/components/responses/Validation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Server'
+  /auth/reset:
+    post:
+      tags: [password]
+      operationId: resetPassword
+      summary: Confirm a password reset with a single-use token
+      description: |
+        Constant-time hashed token lookup; single-use; attempt-limited. On success
+        the token is invalidated and existing sessions should be revoked. Generic
+        401 for invalid/expired/used tokens (no reason detail).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetInput'
+            examples:
+              valid:
+                value:
+                  token: rtk_0123456789abcdef0123456789abcdef
+                  password: new-correct-horse-battery-staple
+      responses:
+        '200':
+          description: Password updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Acknowledgement'
+              examples:
+                accepted:
+                  value:
+                    accepted: true
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Server'
+  /auth/verify:
+    post:
+      tags: [verification]
+      operationId: verifyAccount
+      summary: Confirm an account verification token
+      description: |
+        PROPOSED; whether verification is required at all is UNCONFIRMED (OQ-AUTH-2).
+        Tokens are random, hashed at rest, single-use, expiring, attempt-limited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenInput'
+            examples:
+              valid:
+                value:
+                  token: vtk_0123456789abcdef0123456789abcdef
+      responses:
+        '200':
+          description: Account verified (status becomes active).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Acknowledgement'
+              examples:
+                accepted:
+                  value:
+                    accepted: true
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Server'
+  /auth/verify/resend:
+    post:
+      tags: [verification]
+      operationId: resendVerification
+      summary: Resend verification (enumeration-safe, cooldown-limited)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecoveryInput'
+            examples:
+              valid:
+                value:
+                  identifier: sara@example.com
+      responses:
+        '202':
+          description: Request accepted (uniform for known and unknown identifiers).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Acknowledgement'
+              examples:
+                accepted:
+                  value:
+                    accepted: true
+        '422':
+          $ref: '#/components/responses/Validation'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Server'
+  /auth/token/refresh:
+    post:
+      tags: [tokens]
+      operationId: refreshToken
+      summary: Exchange a refresh token for a rotated token envelope
+      description: |
+        PROPOSED, NOT INVOKED: automatic refresh is DISABLED in the selected target,
+        including RSC getServerSession. Future activation requires confirmed immutable
+        binding, distributed rotation/idempotency/replay rules and durable cookie writes
+        (OQ-AUTH-1/5). No process-local lock or grace-window assumption establishes safety.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshInput'
+            examples:
+              valid:
+                value:
+                  refreshToken: rt_example
+      responses:
+        '200':
+          description: New envelope; the presented refresh token is replaced (rotation).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenEnvelope'
+              examples:
+                rotated:
+                  value:
+                    accessToken: eyJexample-access-2
+                    accessTokenExpiresAt: '2026-11-17T12:30:00Z'
+                    refreshToken: rt_example_2
+                    refreshTokenExpiresAt: '2026-12-17T12:00:00Z'
+                    session:
+                      userId: u_123
+                      role: seller
+                      providerId: p_9
+                      status: active
+                      expiresAt: '2026-11-18T12:00:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Server'
+  /auth/session:
+    get:
+      tags: [identity]
+      operationId: getAuthSession
+      summary: Authoritative current session for the bearer token
+      description: |
+        Required before login acceptance and on every real-session NextAuth JWT read.
+        Same bearer must resolve to the same userId/providerId/role, active status and
+        unexpired session; changed identity/role/provider invalidates and requires reauth.
+        Reflect revocation immediately. Client failures deny, never use stale claims.
+        Permissions are obtained separately from GET /auth/permissions. Never echo tokens.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Current session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSession'
+              examples:
+                seller:
+                  value:
+                    userId: u_123
+                    role: seller
+                    providerId: p_9
+                    status: active
+                    expiresAt: '2026-11-18T12:00:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/Server'
+  /auth/me:
+    get:
+      tags: [identity]
+      operationId: getCurrentUser
+      summary: Authenticated profile of the caller
+      description: PROPOSED (OQ-AUTH-3). No credentials or tokens in the response.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Current user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
+              examples:
+                seller:
+                  value:
+                    userId: u_123
+                    name: Sara Ahmadi
+                    email: sara@example.com
+                    role: seller
+                    providerId: p_9
+                    status: active
+                    expiresAt: '2026-11-18T12:00:00Z'
+                    emailVerified: true
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/Server'
+  /auth/permissions:
+    get:
+      tags: [identity]
+      operationId: getEffectivePermissions
+      summary: Backend-computed effective permission list for the caller
+      description: |
+        PROPOSED (OQ-AUTH-3), required at login and every real-session JWT read.
+        Role must match the immutable session; grants must be explicit, in the production
+        catalog and allowed for that role. Unknown/role-ineligible grants reject the whole
+        response. demo.reset is excluded. Removed grants apply on this read; empty grants
+        nothing. HTTP/network/schema failures deny rather than reuse cached grants.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Effective permissions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EffectivePermissions'
+              examples:
+                seller:
+                  value:
+                    role: seller
+                    permissions:
+                      - dashboard.read
+                      - products.read
+                      - products.create
+                      - products.update
+                      - products.delete
+                      - orders.read
+                      - orders.confirm
+                      - orders.ship
+                      - analytics.read
+                      - wallet.read
+                      - payouts.request
+                    updatedAt: '2026-11-17T10:00:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/Server'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+      description: |
+        Backend access token from the sign-in/refresh envelope. Attached per request
+        by the server-side apiClient; never exposed to Client Components or stored in
+        browser storage. Token format/lifetimes UNCONFIRMED — OQ-AUTH-1.
+  schemas:
+    Role:
+      type: string
+      enum: [customer, seller, pet_lister, shelter_operator, admin]
+      description: Confirmed roleSchema — exactly five roles; no others exist.
+    SessionStatus:
+      type: string
+      enum: [active, suspended]
+      description: Wire session status (Confirmed). Unverified/deactivated accounts never receive sessions.
+    AuthSession:
+      type: object
+      additionalProperties: false
+      required: [userId, role, status, expiresAt]
+      properties:
+        userId:
+          type: string
+          minLength: 1
+          maxLength: 120
+        role:
+          $ref: '#/components/schemas/Role'
+        providerId:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Present for provider roles; omitted for customer/admin.
+        status:
+          $ref: '#/components/schemas/SessionStatus'
+        expiresAt:
+          type: string
+          format: date-time
+          description: Backend expiry; application lifetime is separately bounded by loginTime + 24h and access-token expiry.
+        permissions:
+          type: array
+          uniqueItems: true
+          maxItems: 39
+          items:
+            $ref: '#/components/schemas/Permission'
+          description: Optional legacy wire extension; never substitutes for GET auth/permissions. Internal missing effective grants deny.
+    SignInResponse:
+      description: |
+        PROPOSED selected login target: flat identity plus REQUIRED complete envelope.
+        Session-only and partial responses cannot establish a NextAuth session.
+        Runtime validation requires active status, future expiries and refresh expiry
+        later than access expiry. Bound application expiry at login to the minimum of
+        expiresAt, accessTokenExpiresAt and loginTime + 24h; never extend it.
+      type: object
+      additionalProperties: false
+      required: [userId, role, status, expiresAt, accessToken, accessTokenExpiresAt, refreshToken, refreshTokenExpiresAt]
+      properties:
+        userId:
+          $ref: '#/components/schemas/AuthSession/properties/userId'
+        role:
+          $ref: '#/components/schemas/Role'
+        providerId:
+          $ref: '#/components/schemas/AuthSession/properties/providerId'
+        status:
+          type: string
+          const: active
+        expiresAt:
+          $ref: '#/components/schemas/AuthSession/properties/expiresAt'
+        permissions:
+          $ref: '#/components/schemas/AuthSession/properties/permissions'
+        accessToken:
+          $ref: '#/components/schemas/TokenEnvelope/properties/accessToken'
+        accessTokenExpiresAt:
+          $ref: '#/components/schemas/TokenEnvelope/properties/accessTokenExpiresAt'
+        refreshToken:
+          $ref: '#/components/schemas/TokenEnvelope/properties/refreshToken'
+        refreshTokenExpiresAt:
+          $ref: '#/components/schemas/TokenEnvelope/properties/refreshTokenExpiresAt'
+      if:
+        properties:
+          role:
+            enum: [seller, pet_lister, shelter_operator]
+      then:
+        required: [providerId]
+      else:
+        not:
+          required: [providerId]
+    CredentialInput:
+      type: object
+      additionalProperties: false
+      required: [identifier, password]
+      properties:
+        identifier:
+          type: string
+          minLength: 3
+          maxLength: 254
+          description: Email or username.
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+          writeOnly: true
+        continuation:
+          type: string
+          maxLength: 2048
+          pattern: '^/'
+          description: Optional post-auth path; ignored by the backend for auth decisions; frontend-sanitized.
+    RegistrationInput:
+      type: object
+      additionalProperties: false
+      required: [name, email, password]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 12
+          maxLength: 128
+          writeOnly: true
+    RecoveryInput:
+      type: object
+      additionalProperties: false
+      required: [identifier]
+      properties:
+        identifier:
+          type: string
+          minLength: 3
+          maxLength: 254
+    TokenInput:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          type: string
+          minLength: 16
+          maxLength: 2048
+          writeOnly: true
+    ResetInput:
+      type: object
+      additionalProperties: false
+      required: [token, password]
+      properties:
+        token:
+          type: string
+          minLength: 16
+          maxLength: 2048
+          writeOnly: true
+        password:
+          type: string
+          minLength: 12
+          maxLength: 128
+          writeOnly: true
+    RefreshInput:
+      type: object
+      additionalProperties: false
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+          minLength: 1
+          writeOnly: true
+    TokenEnvelope:
+      type: object
+      additionalProperties: false
+      required: [accessToken, accessTokenExpiresAt, refreshToken, refreshTokenExpiresAt]
+      properties:
+        accessToken:
+          type: string
+          minLength: 1
+        accessTokenExpiresAt:
+          type: string
+          format: date-time
+        refreshToken:
+          type: string
+          minLength: 1
+          description: Rotated value; the presented token is invalidated (reuse detection required).
+        refreshTokenExpiresAt:
+          type: string
+          format: date-time
+        session:
+          $ref: '#/components/schemas/AuthSession'
+          description: Optional future session context; never permits user/role/provider rebinding. Refresh is disabled in the selected target.
+    CurrentUser:
+      type: object
+      additionalProperties: false
+      required: [userId, name, email, role, status, expiresAt]
+      properties:
+        userId:
+          type: string
+          minLength: 1
+          maxLength: 120
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        email:
+          type: string
+          format: email
+        role:
+          $ref: '#/components/schemas/Role'
+        providerId:
+          type: string
+          minLength: 1
+          maxLength: 120
+        status:
+          $ref: '#/components/schemas/SessionStatus'
+        expiresAt:
+          type: string
+          format: date-time
+        emailVerified:
+          type: boolean
+          description: Present only when verification is adopted (OQ-AUTH-2).
+    Permission:
+      type: string
+      description: Selected production catalog; demo.reset is local-only and is never a backend grant. Unknown ids reject the response.
+      enum:
+        - dashboard.read
+        - products.read
+        - products.create
+        - products.update
+        - products.delete
+        - pets.read
+        - pets.create
+        - pets.update
+        - pets.delete
+        - shelters.read
+        - shelters.create
+        - shelters.update
+        - shelters.delete
+        - orders.read
+        - orders.confirm
+        - orders.ship
+        - analytics.read
+        - wallet.read
+        - payouts.request
+        - admin.read
+        - orders.complete
+        - orders.refund
+        - sellers.read
+        - finance.read
+        - payouts.decide
+        - users.read
+        - reports.read
+        - reports.export
+        - moderation.read
+        - moderation.assign
+        - moderation.decide
+        - moderation.restore
+        - blog.read
+        - blog.create
+        - blog.update
+        - blog.publish
+        - blog.delete
+        - activity.read
+        - orders.cancel
+    EffectivePermissions:
+      type: object
+      additionalProperties: false
+      required: [role, permissions, updatedAt]
+      properties:
+        role:
+          $ref: '#/components/schemas/Role'
+        permissions:
+          type: array
+          uniqueItems: true
+          maxItems: 39
+          items:
+            $ref: '#/components/schemas/Permission'
+          description: Explicit effective grants; empty grants nothing. Runtime checks role matches immutable session and each grant fits its role ceiling.
+        updatedAt:
+          type: string
+          format: date-time
+    Acknowledgement:
+      type: object
+      additionalProperties: false
+      required: [accepted]
+      properties:
+        accepted:
+          type: boolean
+    ProblemFieldError:
+      type: object
+      additionalProperties: true
+      description: Existing z.object accepts and strips unknown fields.
+      required: [field, code]
+      properties:
+        field:
+          type: string
+          minLength: 1
+          maxLength: 160
+        code:
+          type: string
+          minLength: 1
+          maxLength: 80
+    Problem:
+      type: object
+      additionalProperties: true
+      description: Existing problemSchema accepts and strips unknown keys; requestId is required in the body. HTTP client currently discards error bodies.
+      required: [type, title, status, code, requestId]
+      properties:
+        type:
+          type: string
+          maxLength: 200
+          description: URI reference identifying the problem type.
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        code:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Stable machine code aligned with ApiErrorCode (e.g. VALIDATION, CONFLICT).
+        detail:
+          type: string
+          maxLength: 1000
+        errors:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/ProblemFieldError'
+        requestId:
+          type: string
+          minLength: 1
+          maxLength: 120
+  responses:
+    Unauthenticated:
+      description: Missing/invalid credentials or token. Generic — no account-existence detail.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            requestId: req_example
+            title: Unauthenticated
+            status: 401
+            code: UNAUTHENTICATED
+    Forbidden:
+      description: Account suspended or unverified, or operation not permitted.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            requestId: req_example
+            title: Forbidden
+            status: 403
+            code: FORBIDDEN
+    Conflict:
+      description: Duplicate email on registration.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            requestId: req_example
+            title: Conflict
+            status: 409
+            code: CONFLICT
+    Validation:
+      description: Server-side validation failure.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            requestId: req_example
+            title: Validation failed
+            status: 422
+            code: VALIDATION
+            errors:
+              - field: password
+                code: too_short
+    RateLimited:
+      description: Throttled. Retry-After header indicates the wait.
+      headers:
+        Retry-After:
+          schema:
+            type: string
+          description: Seconds or HTTP-date to wait before retrying.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            requestId: req_example
+            title: Too many requests
+            status: 429
+            code: RATE_LIMITED
+    Server:
+      description: Backend fault. No internals leaked.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            requestId: req_example
+            title: Server error
+            status: 500
+            code: SERVER_ERROR

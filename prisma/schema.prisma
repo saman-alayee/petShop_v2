@@ -1,0 +1,751 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  customer
+  seller
+  pet_lister
+  shelter_operator
+  admin
+}
+
+enum AccountStatus {
+  active
+  suspended
+}
+
+enum ProviderKind {
+  seller
+  pet_lister
+  shelter_operator
+}
+
+enum ProductStatus {
+  draft
+  published
+  hidden
+  archived
+}
+
+enum PetKind {
+  sale
+  adoption
+}
+
+enum SaleListingStatus {
+  available
+  reserved
+  sold
+}
+
+enum AdoptionStatus {
+  available
+  application_review
+  home_visit
+  reserved
+  adopted
+  temporarily_unavailable
+}
+
+enum ShelterStatus {
+  active
+  inactive
+  pending_review
+  suspended
+}
+
+enum VerificationLevel {
+  unverified
+  pending
+  verified
+  rejected
+}
+
+enum OrderStatus {
+  pending
+  confirmed
+  shipped
+  completed
+  refunded
+  cancelled
+}
+
+enum PayoutStatus {
+  requested
+  approved
+  rejected
+  paid
+}
+
+enum LedgerEntryType {
+  sale
+  refund
+  payout_reserve
+  payout_release
+  payout_paid
+  adjustment
+}
+
+enum BlogStatus {
+  draft
+  published
+  archived
+}
+
+enum ReportTargetType {
+  product
+  pet
+  shelter
+  blog
+  comment
+  question
+}
+
+enum ReportStatus {
+  open
+  assigned
+  resolved
+}
+
+enum ModerationDecision {
+  dismissed
+  no_action
+  hidden
+  restricted
+  removed
+}
+
+enum ContentVisibility {
+  visible
+  hidden
+  restricted
+  removed
+}
+
+enum MediaStatus {
+  pending
+  ready
+  failed
+}
+
+model User {
+  id               String         @id @default(cuid())
+  email            String         @unique
+  emailNormalized  String         @unique
+  name             String
+  passwordHash     String
+  role             Role           @default(customer)
+  status           AccountStatus  @default(active)
+  providerId       String?
+  emailVerifiedAt  DateTime?
+  deletedAt        DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  provider         Provider?      @relation(fields: [providerId], references: [id])
+  permissions      UserPermission[]
+  tokenFamilies    TokenFamily[]
+  passwordResets   PasswordResetToken[]
+  emailVerifies    EmailVerifyToken[]
+  auditLogs        AuditLog[]     @relation("AuditActor")
+  reports          ContentReport[] @relation("ReportReporter")
+  assignedReports  ContentReport[] @relation("ReportAssignee")
+  favorites        Favorite[]
+  cartLines        CartLine[]
+  adoptionSaves    AdoptionSave[]
+  comments         Comment[]
+  questions        Question[]
+  answers          Answer[]
+  buyerOrders      Order[]        @relation("BuyerOrders")
+
+  @@index([role])
+  @@index([providerId])
+  @@index([status])
+}
+
+model Provider {
+  id          String       @id @default(cuid())
+  kind        ProviderKind
+  displayName String
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  users       User[]
+  products    Product[]
+  pets        Pet[]
+  shelters    Shelter[]
+  orders      Order[]
+  wallet      Wallet?
+}
+
+model UserPermission {
+  id         String   @id @default(cuid())
+  userId     String
+  permission String
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, permission])
+  @@index([userId])
+}
+
+model TokenFamily {
+  id                 String    @id @default(cuid())
+  userId             String
+  role               Role
+  providerId         String?
+  loginAt            DateTime
+  absoluteExpiresAt  DateTime
+  revokedAt          DateTime?
+  revokeReason       String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokens RefreshToken[]
+  accessTokens  AccessToken[]
+
+  @@index([userId])
+  @@index([revokedAt])
+}
+
+model AccessToken {
+  id        String    @id @default(cuid())
+  familyId  String
+  jti       String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  family TokenFamily @relation(fields: [familyId], references: [id], onDelete: Cascade)
+
+  @@index([familyId])
+}
+
+model RefreshToken {
+  id         String    @id @default(cuid())
+  familyId   String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  family TokenFamily @relation(fields: [familyId], references: [id], onDelete: Cascade)
+
+  @@index([familyId])
+}
+
+model PasswordResetToken {
+  id         String    @id @default(cuid())
+  userId     String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model EmailVerifyToken {
+  id         String    @id @default(cuid())
+  userId     String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  nameFa      String
+  nameEn      String
+  descriptionFa String?
+  descriptionEn String?
+  imagePath   String?
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  products Product[]
+}
+
+model Product {
+  id              String        @id @default(cuid())
+  providerId      String
+  categoryId      String?
+  slug            String        @unique
+  titleFa         String
+  titleEn         String
+  shortDescriptionFa String?
+  shortDescriptionEn String?
+  descriptionFa   String
+  descriptionEn   String
+  brandFa         String?
+  brandEn         String?
+  status          ProductStatus @default(draft)
+  coverImagePath  String?
+  imagesJson      Json          @default("[]")
+  specsJson       Json          @default("{}")
+  badgesJson      Json          @default("[]")
+  ratingAverage   Float         @default(0)
+  ratingCount     Int           @default(0)
+  viewCount       Int           @default(0)
+  favoriteCount   Int           @default(0)
+  inquiryCount    Int           @default(0)
+  shareCount      Int           @default(0)
+  version         Int           @default(1)
+  listedAt        DateTime?
+  deletedAt       DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  provider   Provider          @relation(fields: [providerId], references: [id])
+  category   Category?         @relation(fields: [categoryId], references: [id])
+  variants   ProductVariant[]
+  orderItems OrderItem[]
+
+  @@index([providerId])
+  @@index([status])
+  @@index([categoryId])
+  @@index([deletedAt])
+}
+
+model ProductVariant {
+  id           String   @id @default(cuid())
+  productId    String
+  sku          String
+  labelFa      String?
+  labelEn      String?
+  packageSize  String?
+  priceToman   Int
+  oldPriceToman Int?
+  stock        Int      @default(0)
+  isDefault    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  orderItems OrderItem[]
+  cartLines  CartLine[]
+
+  @@unique([productId, sku])
+  @@index([productId])
+}
+
+model Shelter {
+  id               String             @id @default(cuid())
+  providerId       String
+  slug             String             @unique
+  nameFa           String
+  nameEn           String
+  descriptionFa    String
+  descriptionEn    String
+  status           ShelterStatus      @default(pending_review)
+  verification     VerificationLevel  @default(unverified)
+  coverImagePath   String?
+  galleryJson      Json               @default("[]")
+  contactJson      Json               @default("{}")
+  locationJson     Json               @default("{}")
+  hoursJson        Json               @default("{}")
+  servicesJson     Json               @default("[]")
+  facilitiesJson   Json               @default("[]")
+  teamJson         Json               @default("[]")
+  socialJson       Json               @default("{}")
+  seoJson          Json               @default("{}")
+  citySlug         String?
+  ratingAverage    Float              @default(0)
+  ratingCount      Int                @default(0)
+  viewCount        Int                @default(0)
+  favoriteCount    Int                @default(0)
+  version          Int                @default(1)
+  deletedAt        DateTime?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  provider Provider @relation(fields: [providerId], references: [id])
+  pets     Pet[]
+
+  @@index([providerId])
+  @@index([status])
+  @@index([citySlug])
+  @@index([deletedAt])
+}
+
+model Pet {
+  id              String             @id @default(cuid())
+  providerId      String
+  shelterId       String?
+  slug            String             @unique
+  kind            PetKind
+  nameFa          String
+  nameEn          String
+  species         String
+  breedFa         String?
+  breedEn         String?
+  sex             String?
+  ageMonths       Int?
+  birthDate       DateTime?
+  descriptionFa   String
+  descriptionEn   String
+  coverImagePath  String?
+  imagesJson      Json               @default("[]")
+  healthJson      Json               @default("{}")
+  temperamentJson Json               @default("{}")
+  environmentJson Json               @default("{}")
+  feedingJson     Json               @default("{}")
+  careJson        Json               @default("{}")
+  pedigreeJson    Json               @default("{}")
+  documentsJson   Json               @default("[]")
+  verification    VerificationLevel  @default(unverified)
+  saleStatus      SaleListingStatus?
+  adoptionStatus  AdoptionStatus?
+  priceToman      Int?
+  listedAt        DateTime?
+  soldAt          DateTime?
+  adoptedAt       DateTime?
+  viewCount       Int                @default(0)
+  favoriteCount   Int                @default(0)
+  inquiryCount    Int                @default(0)
+  shareCount      Int                @default(0)
+  version         Int                @default(1)
+  deletedAt       DateTime?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  provider Provider @relation(fields: [providerId], references: [id])
+  shelter  Shelter? @relation(fields: [shelterId], references: [id])
+
+  @@index([providerId])
+  @@index([shelterId])
+  @@index([kind])
+  @@index([species])
+  @@index([deletedAt])
+}
+
+model Order {
+  id                 String      @id @default(cuid())
+  sellerProviderId   String
+  buyerUserId        String?
+  status             OrderStatus @default(pending)
+  subtotalToman      Int
+  commissionToman    Int         @default(0)
+  commissionRateBps  Int         @default(0)
+  totalToman         Int
+  currency           String      @default("IRT")
+  version            Int         @default(1)
+  idempotencyKey     String?     @unique
+  confirmedAt        DateTime?
+  shippedAt          DateTime?
+  completedAt        DateTime?
+  cancelledAt        DateTime?
+  refundedAt         DateTime?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  sellerProvider Provider           @relation(fields: [sellerProviderId], references: [id])
+  buyer          User?              @relation("BuyerOrders", fields: [buyerUserId], references: [id])
+  items          OrderItem[]
+  statusHistory  OrderStatusHistory[]
+
+  @@index([sellerProviderId])
+  @@index([buyerUserId])
+  @@index([status])
+}
+
+model OrderItem {
+  id             String @id @default(cuid())
+  orderId        String
+  productId      String
+  variantId      String?
+  titleSnapshot  String
+  unitPriceToman Int
+  quantity       Int
+  lineTotalToman Int
+
+  order   Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product         @relation(fields: [productId], references: [id])
+  variant ProductVariant? @relation(fields: [variantId], references: [id])
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+model OrderStatusHistory {
+  id        String      @id @default(cuid())
+  orderId   String
+  fromStatus OrderStatus?
+  toStatus  OrderStatus
+  actorUserId String?
+  note      String?
+  createdAt DateTime    @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+}
+
+model Wallet {
+  id            String   @id @default(cuid())
+  providerId    String   @unique
+  balanceToman  Int      @default(0)
+  reservedToman Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  provider Provider         @relation(fields: [providerId], references: [id])
+  ledger   LedgerEntry[]
+  payouts  PayoutRequest[]
+}
+
+model LedgerEntry {
+  id             String          @id @default(cuid())
+  walletId       String
+  type           LedgerEntryType
+  amountToman    Int
+  balanceAfter   Int
+  referenceType  String?
+  referenceId    String?
+  idempotencyKey String          @unique
+  metadataJson   Json            @default("{}")
+  createdAt      DateTime        @default(now())
+
+  wallet Wallet @relation(fields: [walletId], references: [id])
+
+  @@index([walletId, createdAt])
+}
+
+model PayoutRequest {
+  id             String       @id @default(cuid())
+  walletId       String
+  amountToman    Int
+  status         PayoutStatus @default(requested)
+  version        Int          @default(1)
+  idempotencyKey String?      @unique
+  note           String?
+  decidedByUserId String?
+  requestedAt    DateTime     @default(now())
+  decidedAt      DateTime?
+  paidAt         DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  wallet Wallet @relation(fields: [walletId], references: [id])
+
+  @@index([walletId])
+  @@index([status])
+}
+
+model BlogPost {
+  id            String     @id @default(cuid())
+  slug          String     @unique
+  titleFa       String
+  titleEn       String
+  excerptFa     String?
+  excerptEn     String?
+  bodyFa        String
+  bodyEn        String
+  bodyBlocksJson Json      @default("[]")
+  status        BlogStatus @default(draft)
+  coverImagePath String?
+  authorName    String?
+  categorySlug  String?
+  tagsJson      Json       @default("[]")
+  seoJson       Json       @default("{}")
+  viewCount     Int        @default(0)
+  publishedAt   DateTime?
+  version       Int        @default(1)
+  deletedAt     DateTime?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@index([status])
+  @@index([categorySlug])
+  @@index([deletedAt])
+}
+
+model ContentReport {
+  id            String           @id @default(cuid())
+  targetType    ReportTargetType
+  targetId      String
+  reason        String
+  details       String?
+  status        ReportStatus     @default(open)
+  reporterUserId String?
+  assigneeUserId String?
+  decision      ModerationDecision?
+  decisionNote  String?
+  decidedAt     DateTime?
+  version       Int              @default(1)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  reporter User? @relation("ReportReporter", fields: [reporterUserId], references: [id])
+  assignee User? @relation("ReportAssignee", fields: [assigneeUserId], references: [id])
+
+  @@index([status])
+  @@index([targetType, targetId])
+}
+
+model ContentModerationState {
+  id          String            @id @default(cuid())
+  contentKey  String            @unique
+  entityType  ReportTargetType
+  entityId    String
+  visibility  ContentVisibility @default(visible)
+  reason      String?
+  updatedById String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@index([entityType, entityId])
+}
+
+model Comment {
+  id         String   @id @default(cuid())
+  targetType ReportTargetType
+  targetId   String
+  authorId   String?
+  authorName String
+  body       String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  deletedAt  DateTime?
+
+  author User? @relation(fields: [authorId], references: [id])
+
+  @@index([targetType, targetId])
+}
+
+model Question {
+  id         String   @id @default(cuid())
+  targetType ReportTargetType
+  targetId   String
+  authorId   String?
+  authorName String
+  body       String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  deletedAt  DateTime?
+
+  author  User?    @relation(fields: [authorId], references: [id])
+  answers Answer[]
+
+  @@index([targetType, targetId])
+}
+
+model Answer {
+  id         String   @id @default(cuid())
+  questionId String
+  authorId   String?
+  authorName String
+  body       String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  deletedAt  DateTime?
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  author   User?    @relation(fields: [authorId], references: [id])
+
+  @@index([questionId])
+}
+
+model Favorite {
+  id         String   @id @default(cuid())
+  userId     String
+  entityType String
+  entityId   String
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, entityType, entityId])
+  @@index([userId])
+}
+
+model CartLine {
+  id         String   @id @default(cuid())
+  userId     String
+  productId  String
+  variantId  String?
+  quantity   Int
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  variant ProductVariant? @relation(fields: [variantId], references: [id])
+
+  @@unique([userId, productId, variantId])
+  @@index([userId])
+}
+
+model AdoptionSave {
+  id        String   @id @default(cuid())
+  userId    String
+  petId     String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, petId])
+  @@index([userId])
+}
+
+model MediaAsset {
+  id          String      @id @default(cuid())
+  ownerUserId String
+  contentType String
+  sizeBytes   Int
+  path        String      @unique
+  status      MediaStatus @default(pending)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([ownerUserId])
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  actorUserId  String?
+  action       String
+  entityType   String?
+  entityId     String?
+  metadataJson Json     @default("{}")
+  requestId    String?
+  ip           String?
+  createdAt    DateTime @default(now())
+
+  actor User? @relation("AuditActor", fields: [actorUserId], references: [id])
+
+  @@index([actorUserId])
+  @@index([action])
+  @@index([createdAt])
+  @@index([entityType, entityId])
+}
+
+model IdempotencyRecord {
+  id           String   @id @default(cuid())
+  key          String
+  scope        String
+  requestHash  String
+  responseCode Int
+  responseBody Json?
+  createdAt    DateTime @default(now())
+  expiresAt    DateTime
+
+  @@unique([key, scope])
+  @@index([expiresAt])
+}
