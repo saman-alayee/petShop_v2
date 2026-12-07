@@ -4,87 +4,113 @@
 
 مخزن: [github.com/saman-alayee/petShop_v2](https://github.com/saman-alayee/petShop_v2)
 
-قراردادها از `docs/final-api/` (کسب‌وکار) و `docs/final-api/final-auth-system/` (احراز هویت) پیروی می‌کنند.
-
 ---
 
-## لینک‌های مفید (بعد از راه‌اندازی)
+## لینک‌های مفید (بعد از اجرا)
 
 | سرویس | آدرس |
 | --- | --- |
 | API | http://localhost:3000 |
 | **Swagger UI** | **http://localhost:3000/docs** |
 | OpenAPI JSON | http://localhost:3000/openapi.json |
-| Health (live) | http://localhost:3000/health/live |
-| Health (ready) | http://localhost:3000/health/ready |
+| Health | http://localhost:3000/health/live |
 
 ---
 
 ## پیش‌نیازها
 
-- Node.js **22+**
-- PostgreSQL **16/17** در حال اجرا روی `localhost:5432`
-- Redis در حال اجرا روی `localhost:6379`
-- npm
+- **Node.js 22 LTS** (پیشنهادی) — از [nodejs.org](https://nodejs.org) نصب کن  
+  چک: `node -v` باید `v22.x` یا `v24.x` باشد
+- **npm 10+** (همراه Node می‌آید)
+- PostgreSQL روی `localhost:5432`
+- Redis روی `localhost:6379`
 
-> Docker اختیاری است؛ اگر Postgres/Redis محلی داری، نیازی به Docker نیست.
+> برای نصب پکیج‌ها به Python / Visual Studio Build Tools نیاز نیست  
+> (از `@node-rs/argon2` با باینری آماده استفاده می‌شود).
 
 ---
 
-## راه‌اندازی
-
-### ۱) کلون و نصب
+## نصب پکیج‌ها (مهم)
 
 ```bash
 git clone https://github.com/saman-alayee/petShop_v2.git
 cd petShop_v2
 npm install
+```
+
+اگر `npm install` خطا داد، به ترتیب این‌ها را بزن:
+
+```bash
+# ۱) پاک‌سازی و نصب تمیز
+rm -rf node_modules package-lock.json
+npm cache clean --force
+npm install
+
+# ۲) اگر هنوز peer dependency گیر داد
+npm install --legacy-peer-deps
+```
+
+روی Windows PowerShell:
+
+```powershell
+Remove-Item -Recurse -Force node_modules, package-lock.json -ErrorAction SilentlyContinue
+npm cache clean --force
+npm install
+```
+
+فایل `.npmrc` داخل ریپو از قبل `legacy-peer-deps=true` دارد تا نصب روان‌تر باشد.  
+بعد از `npm install`، اسکریپت `postinstall` خودش `prisma generate` را اجرا می‌کند.
+
+---
+
+## راه‌اندازی کامل API
+
+### ۱) محیط
+
+```bash
 cp .env.example .env
 ```
 
-### ۲) تنظیم `.env`
-
-حداقل این مقادیر را درست کن:
+حداقل این‌ها را در `.env` تنظیم کن:
 
 ```env
 DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/petmarketplace?schema=public
 REDIS_URL=redis://localhost:6379
 JWT_SECRET=change-me-to-a-long-random-secret-at-least-32chars
 SWAGGER_ENABLED=true
-CORS_ORIGINS=http://localhost:3000
+CORS_ORIGINS=http://localhost:3000,http://localhost:3001
 ```
 
-دیتابیس را بساز (یک‌بار):
+دیتابیس را بساز:
 
 ```sql
 CREATE DATABASE petmarketplace;
 ```
 
-یا با اسکریپت کمکی (اگر یوزر `postgres`/`postgres` محلی داری):
+یا:
 
 ```bash
 node scripts/setup-local-db.mjs
 ```
 
-### ۳) Migration و Seed
+### ۲) Migration + Seed + اجرا
 
 ```bash
 npx prisma migrate deploy
-npx prisma generate
 npm run seed
-```
-
-### ۴) اجرای API
-
-```bash
 npm run start:dev
 ```
 
-سپس Swagger را باز کن:
+یا یک‌جا (بعد از تنظیم `.env` و آماده بودن Postgres/Redis):
 
-👉 **Swagger UI:** [http://localhost:3000/docs](http://localhost:3000/docs)
+```bash
+npm run setup
+npm run start:dev
+```
 
-در Swagger با دکمه **Authorize** توکن Bearer بگذار (بعد از `POST /auth/sign-in`).
+سپس Swagger:
+
+👉 **[http://localhost:3000/docs](http://localhost:3000/docs)**
 
 ---
 
@@ -100,68 +126,54 @@ npm run start:dev
 | shelter@pet.local | shelter_operator |
 | customer@pet.local | customer |
 
-نمونه ورود:
-
 ```bash
 curl -X POST http://localhost:3000/auth/sign-in \
   -H "Content-Type: application/json" \
   -d "{\"identifier\":\"admin@pet.local\",\"password\":\"correct-horse-battery-staple\"}"
 ```
 
----
-
-## تست سریع
-
-```bash
-# API باید روشن باشد
-node scripts/smoke-test.mjs
-node scripts/verify-db.mjs
-```
+در Swagger با **Authorize** توکن `accessToken` را به‌صورت Bearer بگذار.
 
 ---
 
-## Stack
+## دستورات مفید
 
-- Node 22, NestJS 11, TypeScript strict
-- PostgreSQL + Prisma
-- Redis (قفل‌ها / rate limit)
-- Argon2id + jose JWT
-- `application/problem+json` برای خطاها + هدر `x-request-id`
+| دستور | کار |
+| --- | --- |
+| `npm install` | نصب وابستگی‌ها + `prisma generate` |
+| `npm run setup` | install + migrate + seed |
+| `npm run start:dev` | اجرای توسعه |
+| `npm run build` | بیلد پروداکشن |
+| `npm run typecheck` | چک تایپ |
+| `npm run lint` | ESLint |
+| `npm test` | تست واحد |
+| `node scripts/smoke-test.mjs` | تست زنده endpointها |
 
-## مسیرهای اصلی
+---
+
+## عیب‌یابی نصب
+
+| خطا | راه حل |
+| --- | --- |
+| `ERESOLVE` / peer dependency | `npm install --legacy-peer-deps` |
+| `Cannot find module 'argon2'` | ریپو را `git pull` کن؛ پکیج درست `@node-rs/argon2` است |
+| Prisma client پیدا نمی‌شود | `npx prisma generate` |
+| Node قدیمی | Node 22 نصب کن و ترمینال را دوباره باز کن |
+| قفل خراب | `node_modules` و `package-lock.json` را پاک کن و دوباره `npm install` |
+
+---
+
+## مسیرهای اصلی API
 
 | Prefix | مخاطب |
 | --- | --- |
-| `/auth/*` | احراز هویت (قرارداد ثابت) |
-| `/products`, `/pets`, `/shelters`, `/blog/*`, `/catalog/*` | ویترین عمومی |
-| `/me/*` | پنل ارائه‌دهنده (own) |
-| `/admin/*` | پنل ادمین (any + grant صریح) |
+| `/auth/*` | احراز هویت |
+| `/products`, `/pets`, `/shelters`, `/blog/*` | ویترین عمومی |
+| `/me/*` | پنل ارائه‌دهنده |
+| `/admin/*` | پنل ادمین |
 | `/health/*` | سلامت سرویس |
-
-## اسکریپت‌ها
-
-| Script | کار |
-| --- | --- |
-| `npm run start:dev` | توسعه (watch) |
-| `npm run build` / `start:prod` | پروداکشن |
-| `npm run typecheck` | بررسی تایپ |
-| `npm run lint` | ESLint |
-| `npm test` | تست واحد |
-| `npm run prisma:migrate` | migration توسعه |
-| `npm run seed` | داده نمونه |
-| `npm run openapi:export` | خروجی OpenAPI |
-
-## معماری
-
-```mermaid
-flowchart LR
-  Client[Next.js / NextAuth] -->|Bearer access token| API[NestJS API]
-  API --> PG[(PostgreSQL)]
-  API --> Redis[(Redis)]
-  API --> Mail[Mail console/SMTP]
-```
 
 ## مستندات قرارداد
 
-- کسب‌وکار: [`docs/final-api/README.md`](docs/final-api/README.md)
+- [`docs/final-api/README.md`](docs/final-api/README.md)
 - Auth: [`docs/final-api/final-auth-system/README.md`](docs/final-api/final-auth-system/README.md)

@@ -1,4 +1,4 @@
-import * as argon2 from 'argon2';
+import { hash, verify } from '@node-rs/argon2';
 
 const COMMON_PASSWORDS = new Set(
   [
@@ -14,6 +14,13 @@ const COMMON_PASSWORDS = new Set(
     'iloveyou1234',
   ].map((p) => p.toLowerCase()),
 );
+
+/** Default algorithm in @node-rs/argon2 is Argon2id. */
+const HASH_OPTIONS = {
+  memoryCost: 19_456,
+  timeCost: 2,
+  parallelism: 1,
+} as const;
 
 export interface PasswordPolicy {
   minLength: number;
@@ -39,20 +46,15 @@ export function validatePasswordPolicy(
 }
 
 export async function hashPassword(password: string): Promise<string> {
-  return argon2.hash(password, {
-    type: argon2.argon2id,
-    memoryCost: 19_456,
-    timeCost: 2,
-    parallelism: 1,
-  });
+  return hash(password, HASH_OPTIONS);
 }
 
 export async function verifyPassword(
-  hash: string,
+  hashValue: string,
   password: string,
 ): Promise<boolean> {
   try {
-    return await argon2.verify(hash, password);
+    return await verify(hashValue, password);
   } catch {
     return false;
   }

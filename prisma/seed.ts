@@ -10,14 +10,13 @@ import {
   SaleListingStatus,
   ShelterStatus,
 } from '@prisma/client';
-import * as argon2 from 'argon2';
+import { hash as argonHash } from '@node-rs/argon2';
 import { ROLE_PERMISSION_CEILING } from '../src/common/permissions/catalog';
 
 const prisma = new PrismaClient();
 
 async function hash(password: string): Promise<string> {
-  return argon2.hash(password, {
-    type: argon2.argon2id,
+  return argonHash(password, {
     memoryCost: 19_456,
     timeCost: 2,
     parallelism: 1,
