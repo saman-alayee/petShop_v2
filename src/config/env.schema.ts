@@ -37,6 +37,12 @@ export const envSchema = z
       .default('true')
       .transform((v) => v === 'true'),
     MAIL_DRIVER: z.enum(['console', 'smtp']).default('console'),
+    MELIPAYAMAK_API_KEY: z.string().trim().optional(),
+    MELIPAYAMAK_USERNAME: z.string().trim().optional(),
+    MELIPAYAMAK_OTP_BODY_ID: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.coerce.number().int().positive().max(2147483647).optional(),
+    ),
     SMTP_HOST: z.string().optional(),
     SMTP_PORT: z.coerce.number().int().optional(),
     SMTP_USER: z.string().optional(),

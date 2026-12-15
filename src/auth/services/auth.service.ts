@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { AccountStatus, Role as DbRole } from '@prisma/client';
+import { AccountStatus, Role as DbRole, type User } from '@prisma/client';
 import type { Env } from '../../config/env.schema';
 import {
   conflict,
@@ -179,6 +179,10 @@ export class AuthService {
       throw unauthenticated();
     }
 
+    return this.issueSignInSession(user, meta);
+  }
+
+  private assertSignInAllowed(user: User): void {
     if (user.status === AccountStatus.suspended) {
       throw forbidden('Account is suspended.');
     }
@@ -193,7 +197,13 @@ export class AuthService {
     if (PROVIDER_ROLES.has(user.role) && !user.providerId) {
       throw forbidden('Provider account is misconfigured.');
     }
+  }
 
+  async issueSignInSession(
+    user: User,
+    meta?: { ip?: string; requestId?: string },
+  ): Promise<SignInResponseDto> {
+    this.assertSignInAllowed(user);
     const now = new Date();
     const loginAt = now;
     const absoluteExpiresAt = this.tokens.computeAbsoluteExpiresAt(loginAt);

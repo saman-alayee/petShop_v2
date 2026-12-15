@@ -5,11 +5,16 @@ import { AuthGuard } from './guards/auth.guard';
 import { PermissionsGuard } from './guards/permissions.guard';
 import { AuthService } from './services/auth.service';
 import { TokenService } from './services/token.service';
+import { PhoneAuthController } from './phone-auth.controller';
+import { MelipayamakService } from './services/melipayamak.service';
+import { PhoneAuthService } from './services/phone-auth.service';
 
 @Module({
-  controllers: [AuthController],
+  controllers: [AuthController, PhoneAuthController],
   providers: [
     AuthService,
+    PhoneAuthService,
+    MelipayamakService,
     TokenService,
     AuthGuard,
     PermissionsGuard,
