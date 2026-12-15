@@ -1,10 +1,40 @@
-/** Fixture mirroring docs/final-api/final-auth-system/openapi.yaml §paths + Permission enum. */
+/** Backend authentication operations and access-control enums. */
 
 export const AUTH_OPERATIONS = [
   {
     method: 'post',
-    path: '/auth/register',
-    statuses: [201, 409, 422, 429, 500],
+    path: '/auth/phone/sign-up/request',
+    statuses: [202, 409, 422, 429, 503],
+  },
+  {
+    method: 'post',
+    path: '/auth/phone/sign-up/verify',
+    statuses: [201, 401, 409, 422, 429],
+  },
+  {
+    method: 'post',
+    path: '/auth/phone/sign-in/password',
+    statuses: [200, 401, 403, 422, 429],
+  },
+  {
+    method: 'post',
+    path: '/auth/phone/sign-in/request',
+    statuses: [202, 422, 429, 503],
+  },
+  {
+    method: 'post',
+    path: '/auth/phone/sign-in/verify',
+    statuses: [200, 401, 403, 422, 429],
+  },
+  {
+    method: 'post',
+    path: '/auth/phone/link/request',
+    statuses: [202, 401, 403, 409, 422, 429, 503],
+  },
+  {
+    method: 'post',
+    path: '/auth/phone/link/verify',
+    statuses: [200, 401, 403, 409, 422, 429],
   },
   {
     method: 'post',
@@ -23,6 +53,7 @@ export const AUTH_OPERATIONS = [
   },
   { method: 'get', path: '/auth/session', statuses: [200, 401, 403, 500] },
   { method: 'get', path: '/auth/me', statuses: [200, 401, 403, 500] },
+  { method: 'patch', path: '/auth/me', statuses: [200, 401, 403, 422, 500] },
   { method: 'get', path: '/auth/permissions', statuses: [200, 401, 403, 500] },
 ] as const;
 

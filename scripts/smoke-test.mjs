@@ -103,8 +103,8 @@ async function main() {
   } else {
     ok('auth.signIn.wrongPassword.code');
   }
-  await expectStatus('auth.register.validation', 'POST', '/auth/register', 422, {
-    body: { name: 'X', email: 'bad', password: 'short' },
+  await expectStatus('auth.signUp.validation', 'POST', '/auth/phone/sign-up/request', 422, {
+    body: { phoneNumber: 'bad', password: 'short' },
   });
   await expectStatus('auth.recovery', 'POST', '/auth/recovery', 202, {
     body: { identifier: 'nobody@example.com' },
@@ -252,10 +252,9 @@ async function main() {
   }
 
   // Mass-assignment / register role rejection
-  await expectStatus('auth.register.massAssignment', 'POST', '/auth/register', 422, {
+  await expectStatus('auth.signUp.massAssignment', 'POST', '/auth/phone/sign-up/request', 422, {
     body: {
-      name: 'Hacker',
-      email: `hacker${Date.now()}@pet.local`,
+      phoneNumber: '09123456789',
       password: PASS,
       role: 'admin',
     },

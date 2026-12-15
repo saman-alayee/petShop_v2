@@ -35,3 +35,11 @@ export const phoneVerifySchema = phoneRequestSchema.extend({
 export const phoneLinkRequestSchema = phoneRequestSchema.extend({
   password: z.string().min(1).max(128),
 });
+
+export const phoneSignUpRequestSchema = phoneRequestSchema.extend({
+  password: z.string().min(12).max(128),
+});
+
+export const phoneSignUpVerifySchema = phoneVerifySchema.extend({
+  registrationToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+});

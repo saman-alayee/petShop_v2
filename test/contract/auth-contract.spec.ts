@@ -8,8 +8,18 @@ import {
 import { PRODUCTION_PERMISSIONS } from '../../src/common/permissions/catalog';
 
 describe('auth contract fixture', () => {
-  it('covers exactly 11 auth operations', () => {
-    expect(AUTH_OPERATIONS).toHaveLength(11);
+  it('keeps phone sign-up separate from both sign-in methods', () => {
+    const paths = AUTH_OPERATIONS.map((operation) => operation.path);
+    expect(
+      paths.filter((path) => path.startsWith('/auth/phone/sign-up/')),
+    ).toEqual(['/auth/phone/sign-up/request', '/auth/phone/sign-up/verify']);
+    expect(
+      paths.filter((path) => path.startsWith('/auth/phone/sign-in/')),
+    ).toEqual([
+      '/auth/phone/sign-in/password',
+      '/auth/phone/sign-in/request',
+      '/auth/phone/sign-in/verify',
+    ]);
   });
 
   it('matches production permission catalog (no demo.reset)', () => {

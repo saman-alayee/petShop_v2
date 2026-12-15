@@ -4,24 +4,25 @@ import {
   Get,
   Headers,
   HttpCode,
+  Patch,
   Post,
   Req,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { createZodDto, ZodValidationPipe } from 'nestjs-zod';
 import type { Request } from 'express';
 import { Public } from './decorators/auth.decorators';
 import {
   credentialInputSchema,
+  profileInputSchema,
   recoveryInputSchema,
   refreshInputSchema,
-  registrationInputSchema,
   resetInputSchema,
   tokenInputSchema,
 } from './dto/auth.schemas';
 import { AuthService } from './services/auth.service';
 
-class RegistrationDto extends createZodDto(registrationInputSchema) {}
+class ProfileDto extends createZodDto(profileInputSchema) {}
 class CredentialDto extends createZodDto(credentialInputSchema) {}
 class RecoveryDto extends createZodDto(recoveryInputSchema) {}
 class ResetDto extends createZodDto(resetInputSchema) {}
@@ -34,15 +35,12 @@ export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
   @Public()
-  @Post('register')
-  @HttpCode(201)
-  register(@Body(ZodValidationPipe) body: RegistrationDto) {
-    return this.auth.register(body);
-  }
-
-  @Public()
   @Post('sign-in')
   @HttpCode(200)
+  @ApiOperation({
+    summary: 'Sign in to a legacy account before linking its mobile number',
+    deprecated: true,
+  })
   signIn(@Body(ZodValidationPipe) body: CredentialDto, @Req() req: Request) {
     return this.auth.signIn(body, {
       ip: req.ip,
@@ -69,6 +67,48 @@ export class AuthController {
   @Get('me')
   me(@Headers('authorization') authorization?: string) {
     return this.auth.getMe(authorization);
+  }
+
+  @ApiBearerAuth()
+  @Patch('me')
+  @ApiOperation({ summary: 'Update the signed-in user’s profile' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        firstName: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 100,
+          nullable: true,
+        },
+        lastName: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 100,
+          nullable: true,
+        },
+        email: {
+          type: 'string',
+          format: 'email',
+          maxLength: 254,
+          nullable: true,
+        },
+        address: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 500,
+          nullable: true,
+        },
+      },
+    },
+  })
+  updateProfile(
+    @Body() body: ProfileDto,
+    @Headers('authorization') authorization?: string,
+  ) {
+    return this.auth.updateProfile(body, authorization);
   }
 
   @ApiBearerAuth()

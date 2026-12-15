@@ -13,11 +13,12 @@ export const sessionStatusSchema = z.enum(['active', 'suspended']);
 
 export const permissionSchema = z.enum(PRODUCTION_PERMISSIONS);
 
-export const registrationInputSchema = z
+export const profileInputSchema = z
   .object({
-    name: z.string().min(1).max(100),
-    email: z.string().email(),
-    password: z.string().min(12).max(128),
+    firstName: z.string().trim().min(1).max(100).nullable().optional(),
+    lastName: z.string().trim().min(1).max(100).nullable().optional(),
+    email: z.string().trim().email().max(254).nullable().optional(),
+    address: z.string().trim().min(1).max(500).nullable().optional(),
   })
   .strict();
 
@@ -54,7 +55,7 @@ export const refreshInputSchema = z
   })
   .strict();
 
-export type RegistrationInput = z.infer<typeof registrationInputSchema>;
+export type ProfileInput = z.infer<typeof profileInputSchema>;
 export type CredentialInput = z.infer<typeof credentialInputSchema>;
 export type RecoveryInput = z.infer<typeof recoveryInputSchema>;
 export type TokenInput = z.infer<typeof tokenInputSchema>;

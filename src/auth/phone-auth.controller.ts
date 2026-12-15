@@ -3,6 +3,7 @@ import {
   ApiAcceptedResponse,
   ApiBearerAuth,
   ApiBody,
+  ApiCreatedResponse,
   ApiOkResponse,
   ApiOperation,
   ApiResponse,
@@ -15,6 +16,8 @@ import { CurrentAuth, Public } from './decorators/auth.decorators';
 import {
   phoneLinkRequestSchema,
   phoneRequestSchema,
+  phoneSignUpRequestSchema,
+  phoneSignUpVerifySchema,
   phoneVerifySchema,
 } from './dto/phone-auth.schemas';
 import { roleSchema } from './dto/auth.schemas';
@@ -24,6 +27,14 @@ import type { AccessClaims } from './services/token.service';
 class PhoneRequestDto extends createZodDto(phoneRequestSchema) {}
 class PhoneVerifyDto extends createZodDto(phoneVerifySchema) {}
 class PhoneLinkRequestDto extends createZodDto(phoneLinkRequestSchema) {}
+class PhoneSignUpRequestDto extends createZodDto(phoneSignUpRequestSchema) {}
+class PhoneSignUpVerifyDto extends createZodDto(phoneSignUpVerifySchema) {}
+
+type AuthRequest = Request & { requestId?: string };
+
+function requestMetadata(req: AuthRequest) {
+  return { ip: req.ip, requestId: req.requestId };
+}
 
 const phoneNumberField = {
   type: 'string',
@@ -62,6 +73,23 @@ const sessionProperties = {
   refreshToken: { type: 'string' },
   refreshTokenExpiresAt: { type: 'string', format: 'date-time' },
 };
+const sessionBody = {
+  type: 'object',
+  properties: { ...sessionProperties, providerId: { type: 'string' } },
+  required: Object.keys(sessionProperties),
+};
+const passwordField = {
+  type: 'string',
+  format: 'password',
+  minLength: 1,
+  maxLength: 128,
+};
+const passwordBody = {
+  ...phoneBody,
+  properties: { ...phoneBody.properties, password: passwordField },
+  required: ['phoneNumber', 'password'],
+};
+const registrationTokenField = { type: 'string', minLength: 43, maxLength: 43 };
 
 @ApiTags('auth')
 @Controller('auth/phone')
@@ -70,6 +98,91 @@ const sessionProperties = {
 @ApiResponse({ status: 429, description: 'Request rate limit exceeded.' })
 export class PhoneAuthController {
   constructor(private readonly phoneAuth: PhoneAuthService) {}
+
+  @Public()
+  @Post('sign-up/request')
+  @HttpCode(202)
+  @ApiOperation({ summary: 'Request an SMS code to create an account' })
+  @ApiBody({
+    schema: {
+      ...passwordBody,
+      properties: {
+        ...passwordBody.properties,
+        password: { ...passwordField, minLength: 12 },
+      },
+    },
+  })
+  @ApiAcceptedResponse({
+    schema: {
+      ...acceptedBody,
+      properties: {
+        ...acceptedBody.properties,
+        registrationToken: registrationTokenField,
+      },
+      required: ['accepted', 'registrationToken'],
+    },
+  })
+  @ApiResponse({ status: 409, description: 'Number already registered.' })
+  @ApiResponse({
+    status: 503,
+    description: 'SMS delivery service unavailable.',
+  })
+  requestSignUp(@Body() body: PhoneSignUpRequestDto) {
+    return this.phoneAuth.requestSignUp(body.phoneNumber, body.password);
+  }
+
+  @Public()
+  @Post('sign-up/verify')
+  @HttpCode(201)
+  @ApiOperation({
+    summary: 'Verify the sign-up code, create the account and sign in',
+  })
+  @ApiBody({
+    schema: {
+      ...verifyBody,
+      properties: {
+        ...verifyBody.properties,
+        registrationToken: registrationTokenField,
+      },
+      required: [...verifyBody.required, 'registrationToken'],
+    },
+  })
+  @ApiCreatedResponse({ schema: sessionBody })
+  @ApiResponse({
+    status: 401,
+    description: 'Invalid or expired code or registration token.',
+  })
+  @ApiResponse({ status: 409, description: 'Number already registered.' })
+  verifySignUp(@Body() body: PhoneSignUpVerifyDto, @Req() req: AuthRequest) {
+    return this.phoneAuth.verifySignUp(
+      body.phoneNumber,
+      body.code,
+      body.registrationToken,
+      requestMetadata(req),
+    );
+  }
+
+  @Public()
+  @Post('sign-in/password')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Sign in with a mobile number and password' })
+  @ApiBody({ schema: passwordBody })
+  @ApiOkResponse({ schema: sessionBody })
+  @ApiResponse({ status: 401, description: 'Invalid number or password.' })
+  @ApiResponse({
+    status: 403,
+    description: 'Account sign-in requirements not met.',
+  })
+  signInWithPassword(
+    @Body() body: PhoneLinkRequestDto,
+    @Req() req: AuthRequest,
+  ) {
+    return this.phoneAuth.signInWithPassword(
+      body.phoneNumber,
+      body.password,
+      requestMetadata(req),
+    );
+  }
 
   @Public()
   @Post('sign-in/request')
@@ -96,25 +209,19 @@ export class PhoneAuthController {
   @ApiOkResponse({
     description:
       'Signed in with the standard access and refresh token response.',
-    schema: {
-      type: 'object',
-      properties: { ...sessionProperties, providerId: { type: 'string' } },
-      required: Object.keys(sessionProperties),
-    },
+    schema: sessionBody,
   })
   @ApiResponse({ status: 401, description: 'Invalid or expired code.' })
   @ApiResponse({
     status: 403,
     description: 'Account sign-in requirements not met.',
   })
-  verifySignIn(
-    @Body() body: PhoneVerifyDto,
-    @Req() req: Request & { requestId?: string },
-  ) {
-    return this.phoneAuth.verifySignIn(body.phoneNumber, body.code, {
-      ip: req.ip,
-      requestId: req.requestId,
-    });
+  verifySignIn(@Body() body: PhoneVerifyDto, @Req() req: AuthRequest) {
+    return this.phoneAuth.verifySignIn(
+      body.phoneNumber,
+      body.code,
+      requestMetadata(req),
+    );
   }
 
   @ApiBearerAuth()

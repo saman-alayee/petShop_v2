@@ -1,9 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { AccountStatus, Role as DbRole, type User } from '@prisma/client';
+import { AccountStatus, type User } from '@prisma/client';
 import type { Env } from '../../config/env.schema';
 import {
-  conflict,
   forbidden,
   unauthenticated,
   validation,
@@ -29,7 +28,7 @@ import type {
   CredentialInput,
   RecoveryInput,
   RefreshInput,
-  RegistrationInput,
+  ProfileInput,
   ResetInput,
   Role,
   TokenInput,
@@ -63,8 +62,12 @@ export interface TokenEnvelopeDto {
 
 export interface CurrentUserDto {
   userId: string;
-  name: string;
-  email: string;
+  name?: string;
+  email?: string;
+  phoneNumber?: string;
+  firstName?: string;
+  lastName?: string;
+  address?: string;
   role: Role;
   providerId?: string;
   status: 'active' | 'suspended';
@@ -111,51 +114,6 @@ export class AuthService {
     }) as AuthSessionDto;
   }
 
-  async register(input: RegistrationInput): Promise<AuthSessionDto> {
-    const minLength = this.config.get('PASSWORD_MIN_LENGTH', { infer: true });
-    const policyErrors = validatePasswordPolicy(input.password, { minLength });
-    if (policyErrors.length) {
-      throw validation(policyErrors);
-    }
-
-    const emailNormalized = this.normalizeEmail(input.email);
-    const existing = await this.prisma.user.findUnique({
-      where: { emailNormalized },
-    });
-    if (existing) {
-      throw conflict('Email already registered.');
-    }
-
-    const passwordHash = await hashPassword(input.password);
-    const user = await this.prisma.user.create({
-      data: {
-        name: input.name.trim(),
-        email: input.email.trim(),
-        emailNormalized,
-        passwordHash,
-        role: DbRole.customer,
-        status: AccountStatus.active,
-      },
-    });
-
-    await this.audit.record({
-      action: 'auth.register',
-      actorUserId: user.id,
-      entityType: 'user',
-      entityId: user.id,
-    });
-
-    // Registration returns AuthSession but MUST NOT create a token family.
-    const placeholderExpiry = new Date(Date.now() + 15 * 60 * 1000);
-    return this.sessionShape(
-      user.id,
-      'customer',
-      null,
-      'active',
-      placeholderExpiry,
-    );
-  }
-
   async signIn(
     input: CredentialInput,
     meta?: { ip?: string; requestId?: string },
@@ -165,16 +123,25 @@ export class AuthService {
     const user = await this.prisma.user.findFirst({
       where: {
         deletedAt: null,
+        phoneNumber: null,
         OR: [{ emailNormalized }, { email: identifier }],
       },
     });
 
+    return this.signInWithPassword(user, input.password, meta);
+  }
+
+  async signInWithPassword(
+    user: User | null,
+    password: string,
+    meta?: { ip?: string; requestId?: string },
+  ): Promise<SignInResponseDto> {
     if (!user) {
       await dummyPasswordVerify();
       throw unauthenticated();
     }
 
-    const valid = await verifyPassword(user.passwordHash, input.password);
+    const valid = await verifyPassword(user.passwordHash, password);
     if (!valid) {
       throw unauthenticated();
     }
@@ -190,7 +157,7 @@ export class AuthService {
     const requireVerify = this.config.get('EMAIL_VERIFICATION_REQUIRED', {
       infer: true,
     });
-    if (requireVerify && !user.emailVerifiedAt) {
+    if (requireVerify && !user.phoneNumber && !user.emailVerifiedAt) {
       throw forbidden('Email verification required.');
     }
 
@@ -322,23 +289,57 @@ export class AuthService {
   }
 
   async getMe(authorizationHeader?: string): Promise<CurrentUserDto> {
-    const ctx = await this.requireLiveSession(authorizationHeader);
+    const { user, expiresAt } =
+      await this.requireLiveSession(authorizationHeader);
+    return this.profileShape(user, expiresAt);
+  }
+
+  async updateProfile(input: ProfileInput, authorizationHeader?: string) {
+    const { user, expiresAt } =
+      await this.requireLiveSession(authorizationHeader);
+    const updatesName =
+      input.firstName !== undefined || input.lastName !== undefined;
+    const updated = await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        firstName: input.firstName,
+        lastName: input.lastName,
+        name: updatesName
+          ? [
+              input.firstName === undefined ? user.firstName : input.firstName,
+              input.lastName === undefined ? user.lastName : input.lastName,
+            ]
+              .filter(Boolean)
+              .join(' ')
+          : undefined,
+        profileEmail: input.email,
+        address: input.address,
+      },
+    });
+    return this.profileShape(updated, expiresAt);
+  }
+
+  private profileShape(user: User, expiresAt: Date): CurrentUserDto {
+    const email = user.profileEmail ?? user.email;
     const requireVerify = this.config.get('EMAIL_VERIFICATION_REQUIRED', {
       infer: true,
     });
     return omitNullish({
-      userId: ctx.user.id,
-      name: ctx.user.name,
-      email: ctx.user.email,
-      role: ctx.user.role,
-      providerId: PROVIDER_ROLES.has(ctx.user.role)
-        ? (ctx.user.providerId ?? undefined)
-        : undefined,
-      status: ctx.user.status,
-      expiresAt: toIso(ctx.expiresAt),
-      emailVerified: requireVerify
-        ? Boolean(ctx.user.emailVerifiedAt)
-        : undefined,
+      userId: user.id,
+      name: user.name || undefined,
+      email,
+      phoneNumber: user.phoneNumber,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      address: user.address,
+      role: user.role,
+      providerId: PROVIDER_ROLES.has(user.role) ? user.providerId : undefined,
+      status: user.status,
+      expiresAt: toIso(expiresAt),
+      emailVerified:
+        requireVerify && email
+          ? Boolean(user.emailVerifiedAt && email === user.email)
+          : undefined,
     }) as CurrentUserDto;
   }
 
@@ -489,7 +490,7 @@ export class AuthService {
     });
 
     // Uniform timing/shape regardless of existence.
-    if (user) {
+    if (user?.email) {
       await this.prisma.passwordResetToken.updateMany({
         where: { userId: user.id, consumedAt: null },
         data: { consumedAt: new Date() },
@@ -601,7 +602,7 @@ export class AuthService {
       },
     });
 
-    if (user && !user.emailVerifiedAt) {
+    if (user?.email && !user.emailVerifiedAt) {
       const cooldownKey = `auth:verify-resend:${user.id}`;
       const ok = await this.redis.acquireLock(cooldownKey, 60_000);
       if (ok) {
@@ -648,15 +649,7 @@ export class AuthService {
   }
 
   private async requireLiveSession(authorizationHeader?: string): Promise<{
-    user: {
-      id: string;
-      name: string;
-      email: string;
-      role: DbRole;
-      providerId: string | null;
-      status: AccountStatus;
-      emailVerifiedAt: Date | null;
-    };
+    user: User;
     familyId: string;
     expiresAt: Date;
   }> {
