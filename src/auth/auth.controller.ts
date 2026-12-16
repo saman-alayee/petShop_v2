@@ -38,7 +38,9 @@ export class AuthController {
   @Post('sign-in')
   @HttpCode(200)
   @ApiOperation({
-    summary: 'Sign in to a legacy account before linking its mobile number',
+    summary: 'ورود ایمیلی حساب قدیمی',
+    description:
+      'فقط برای حساب قدیمی بدون شمارهٔ متصل. ایمیل را در `identifier` همراه رمز بفرستید تا توکن ورود دریافت کنید و شماره را با مسیرهای اتصال تأیید کنید.\n\nدسترسی عمومی.',
     deprecated: true,
   })
   signIn(@Body(ZodValidationPipe) body: CredentialDto, @Req() req: Request) {
@@ -49,6 +51,11 @@ export class AuthController {
   }
 
   @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'خروج از نشست فعلی',
+    description:
+      'خانوادهٔ توکن نشست فعلی را باطل می‌کند. پس از پاسخ `204` فرانت توکن‌های همان نشست را پاک کند.\n\nتوکن Bearer لازم است.',
+  })
   @Post('sign-out')
   @HttpCode(204)
   async signOut(
@@ -58,12 +65,22 @@ export class AuthController {
   }
 
   @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'بررسی اعتبار نشست',
+    description:
+      'برای بازیابی وضعیت نشست با توکن دسترسی. شناسهٔ کاربر، نقش، وضعیت و زمان انقضا را برمی‌گرداند.\n\nتوکن Bearer لازم است.',
+  })
   @Get('session')
   session(@Headers('authorization') authorization?: string) {
     return this.auth.getSession(authorization);
   }
 
   @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'دریافت پروفایل کاربر فعلی',
+    description:
+      'برای نمایش پروفایل و اطلاعات ثبت‌شدهٔ کاربر واردشده، از جمله شماره، نام، ایمیل و آدرس در صورت وجود.\n\nتوکن Bearer لازم است.',
+  })
   @Get('me')
   me(@Headers('authorization') authorization?: string) {
     return this.auth.getMe(authorization);
@@ -71,7 +88,11 @@ export class AuthController {
 
   @ApiBearerAuth()
   @Patch('me')
-  @ApiOperation({ summary: 'Update the signed-in user’s profile' })
+  @ApiOperation({
+    summary: 'تکمیل یا ویرایش پروفایل',
+    description:
+      'فیلدهای اختیاری `firstName`، `lastName`، `email` و `address` را پس از ورود به‌روز می‌کند. فقط فیلدهای موردنظر را بفرستید.\n\nتوکن Bearer لازم است.',
+  })
   @ApiBody({
     schema: {
       type: 'object',
@@ -112,12 +133,22 @@ export class AuthController {
   }
 
   @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'دریافت مجوزهای مؤثر کاربر',
+    description:
+      'برای تشخیص قابلیت‌های مجاز در رابط کاربری. نقش و فهرست مجوزهای مؤثر حساب فعلی را برمی‌گرداند.\n\nتوکن Bearer لازم است.',
+  })
   @Get('permissions')
   permissions(@Headers('authorization') authorization?: string) {
     return this.auth.getPermissions(authorization);
   }
 
   @Public()
+  @ApiOperation({
+    summary: 'نوسازی توکن‌های نشست',
+    description:
+      'با `refreshToken` معتبر، توکن دسترسی و توکن نوسازی تازه می‌گیرید. توکن نوسازی قبلی را با مقدار جدید جایگزین کنید.\n\nدسترسی عمومی.',
+  })
   @Post('token/refresh')
   @HttpCode(200)
   refresh(@Body(ZodValidationPipe) body: RefreshDto) {
@@ -125,6 +156,11 @@ export class AuthController {
   }
 
   @Public()
+  @ApiOperation({
+    summary: 'درخواست بازیابی رمز از طریق ایمیل',
+    description:
+      'برای حساب دارای ایمیل ورود، درخواست ارسال توکن بازیابی می‌دهد. پاسخ `202` وجود حساب را تأیید نمی‌کند.\n\nدسترسی عمومی.',
+  })
   @Post('recovery')
   @HttpCode(202)
   recovery(@Body(ZodValidationPipe) body: RecoveryDto) {
@@ -132,6 +168,11 @@ export class AuthController {
   }
 
   @Public()
+  @ApiOperation({
+    summary: 'تعیین رمز جدید با توکن بازیابی',
+    description:
+      'توکن بازیابی و رمز جدید را دریافت می‌کند. پس از موفقیت نشست‌های قبلی حساب باطل می‌شوند.\n\nدسترسی عمومی.',
+  })
   @Post('reset')
   @HttpCode(200)
   reset(@Body(ZodValidationPipe) body: ResetDto) {
@@ -139,6 +180,11 @@ export class AuthController {
   }
 
   @Public()
+  @ApiOperation({
+    summary: 'تأیید آدرس ایمیل',
+    description:
+      'توکن ارسال‌شده به ایمیل را مصرف می‌کند و ایمیل حساب مربوط را تأیید می‌کند.\n\nدسترسی عمومی.',
+  })
   @Post('verify')
   @HttpCode(200)
   verify(@Body(ZodValidationPipe) body: TokenDto) {
@@ -146,6 +192,11 @@ export class AuthController {
   }
 
   @Public()
+  @ApiOperation({
+    summary: 'ارسال دوبارهٔ توکن تأیید ایمیل',
+    description:
+      'برای درخواست دوبارهٔ ایمیل تأیید به حساب واجد شرایط. پاسخ `202` وجود حساب را تأیید نمی‌کند.\n\nدسترسی عمومی.',
+  })
   @Post('verify/resend')
   @HttpCode(202)
   resend(@Body(ZodValidationPipe) body: RecoveryDto) {

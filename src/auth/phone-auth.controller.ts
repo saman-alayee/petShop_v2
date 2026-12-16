@@ -102,7 +102,11 @@ export class PhoneAuthController {
   @Public()
   @Post('sign-up/request')
   @HttpCode(202)
-  @ApiOperation({ summary: 'Request an SMS code to create an account' })
+  @ApiOperation({
+    summary: 'درخواست کد ثبت‌نام با موبایل',
+    description:
+      'مرحلهٔ اول ساخت حساب. شماره و رمز ثابت را بفرستید و `registrationToken` را برای مرحلهٔ تأیید نگه دارید. حساب در این مرحله ساخته نمی‌شود.\n\nدسترسی عمومی.',
+  })
   @ApiBody({
     schema: {
       ...passwordBody,
@@ -135,7 +139,9 @@ export class PhoneAuthController {
   @Post('sign-up/verify')
   @HttpCode(201)
   @ApiOperation({
-    summary: 'Verify the sign-up code, create the account and sign in',
+    summary: 'تأیید ثبت‌نام و صدور نشست',
+    description:
+      'شماره، کد پیامک و `registrationToken` آخرین درخواست را بفرستید. در صورت موفقیت، حساب ساخته می‌شود و پاسخ `201` شامل توکن‌های ورود است.\n\nدسترسی عمومی.',
   })
   @ApiBody({
     schema: {
@@ -165,7 +171,11 @@ export class PhoneAuthController {
   @Public()
   @Post('sign-in/password')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Sign in with a mobile number and password' })
+  @ApiOperation({
+    summary: 'ورود با شماره و رمز ثابت',
+    description:
+      'برای حسابی که شماره‌اش تأیید شده است. شماره و رمز ثابت را بفرستید تا توکن دسترسی و نوسازی دریافت کنید.\n\nدسترسی عمومی.',
+  })
   @ApiBody({ schema: passwordBody })
   @ApiOkResponse({ schema: sessionBody })
   @ApiResponse({ status: 401, description: 'Invalid number or password.' })
@@ -187,7 +197,11 @@ export class PhoneAuthController {
   @Public()
   @Post('sign-in/request')
   @HttpCode(202)
-  @ApiOperation({ summary: 'Request an SMS sign-in code' })
+  @ApiOperation({
+    summary: 'درخواست کد ورود پیامکی',
+    description:
+      'مرحلهٔ اول ورود با OTP برای حساب موجود. شماره را بفرستید. پاسخ `202` به معنی پذیرفتن درخواست است.\n\nدسترسی عمومی.',
+  })
   @ApiBody({ schema: phoneBody })
   @ApiAcceptedResponse({
     description: 'Request accepted. An SMS is sent to eligible accounts.',
@@ -204,7 +218,11 @@ export class PhoneAuthController {
   @Public()
   @Post('sign-in/verify')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Verify an SMS sign-in code and issue a session' })
+  @ApiOperation({
+    summary: 'تأیید کد ورود پیامکی',
+    description:
+      'شماره و کد شش‌رقمی آخرین درخواست ورود را بفرستید. کد معتبر یک‌بار مصرف است و نشست جدید صادر می‌کند.\n\nدسترسی عمومی.',
+  })
   @ApiBody({ schema: verifyBody })
   @ApiOkResponse({
     description:
@@ -227,7 +245,11 @@ export class PhoneAuthController {
   @ApiBearerAuth()
   @Post('link/request')
   @HttpCode(202)
-  @ApiOperation({ summary: 'Request an SMS code to link a mobile number' })
+  @ApiOperation({
+    summary: 'درخواست کد اتصال شماره به حساب قدیمی',
+    description:
+      'با نشست حساب قدیمی بدون شماره وارد شوید و شمارهٔ موردنظر و رمز فعلی حساب را بفرستید تا کد اتصال ارسال شود.\n\nتوکن Bearer لازم است.',
+  })
   @ApiBody({
     schema: {
       ...phoneBody,
@@ -273,7 +295,11 @@ export class PhoneAuthController {
   @ApiBearerAuth()
   @Post('link/verify')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Verify the link code and save the mobile number' })
+  @ApiOperation({
+    summary: 'تأیید اتصال شماره به حساب قدیمی',
+    description:
+      'در همان نشست، شماره و کد اتصال را بفرستید. شماره روی حساب ذخیره می‌شود و برای ورودهای بعدی با موبایل قابل استفاده است.\n\nتوکن Bearer لازم است.',
+  })
   @ApiBody({ schema: verifyBody })
   @ApiOkResponse({
     description: 'The verified mobile number.',
