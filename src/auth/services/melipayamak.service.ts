@@ -16,6 +16,11 @@ export class MelipayamakService {
     const apiKey = this.config.get('MELIPAYAMAK_API_KEY', { infer: true });
     const bodyId = this.config.get('MELIPAYAMAK_OTP_BODY_ID', { infer: true });
     if (!apiKey || !bodyId) {
+      const missing = [
+        !apiKey && 'MELIPAYAMAK_API_KEY',
+        !bodyId && 'MELIPAYAMAK_OTP_BODY_ID',
+      ].filter(Boolean);
+      this.logger.warn(`Missing SMS configuration (${missing.join(', ')}).`);
       throw new ServiceUnavailableException('SMS sign-in is unavailable.');
     }
     return { apiKey, bodyId };
@@ -49,6 +54,7 @@ export class MelipayamakService {
         redirect: 'error',
         signal: AbortSignal.timeout(8_000),
       });
+      let panelCode = '';
       if (response.ok) {
         const result = (await response.json()) as {
           recId?: string | number;
@@ -60,14 +66,25 @@ export class MelipayamakService {
           return;
         }
         if (username && /^-?\d{1,3}$/.test(record)) {
-          this.logger.warn(`SMS panel rejected a request (code ${record}).`);
+          panelCode = `, code ${record}`;
         }
       }
       this.logger.warn(
-        `SMS provider rejected a request (HTTP ${response.status}).`,
+        `SMS ${username ? 'panel' : 'console'} rejected a request (HTTP ${response.status}${panelCode}).`,
       );
-    } catch {
-      this.logger.warn('SMS provider request failed.');
+    } catch (error) {
+      const cause = error instanceof Error ? error.cause : undefined;
+      const code =
+        cause && typeof cause === 'object' && 'code' in cause
+          ? cause.code
+          : error instanceof Error
+            ? error.name
+            : undefined;
+      const detail =
+        typeof code === 'string' && /^[A-Za-z0-9_]{1,40}$/.test(code)
+          ? ` (${code})`
+          : '';
+      this.logger.warn(`SMS provider request failed${detail}.`);
     }
     throw new ServiceUnavailableException('SMS sign-in is unavailable.');
   }

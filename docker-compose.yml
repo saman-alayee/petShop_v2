@@ -49,6 +49,9 @@ services:
       JWT_SECRET: docker-dev-jwt-secret-change-me-32chars
       CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
       SWAGGER_ENABLED: 'true'
+      MELIPAYAMAK_API_KEY: ${MELIPAYAMAK_API_KEY:-}
+      MELIPAYAMAK_USERNAME: ${MELIPAYAMAK_USERNAME:-}
+      MELIPAYAMAK_OTP_BODY_ID: ${MELIPAYAMAK_OTP_BODY_ID:-}
     ports:
       - '3000:3000'
     volumes:
