@@ -11,6 +11,7 @@ import {
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { createZodDto, ZodValidationPipe } from 'nestjs-zod';
 import type { Request } from 'express';
+import { NEW_PASSWORD_LENGTH } from '../common/crypto/password';
 import { Public } from './decorators/auth.decorators';
 import {
   credentialInputSchema,
@@ -171,7 +172,18 @@ export class AuthController {
   @ApiOperation({
     summary: 'تعیین رمز جدید با توکن بازیابی',
     description:
-      'توکن بازیابی و رمز جدید را دریافت می‌کند. پس از موفقیت نشست‌های قبلی حساب باطل می‌شوند.\n\nدسترسی عمومی.',
+      'توکن بازیابی و رمز جدید ۸ تا ۱۶ کاراکتری را دریافت می‌کند. پس از موفقیت نشست‌های قبلی حساب باطل می‌شوند.\n\nدسترسی عمومی.',
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        token: { type: 'string', minLength: 16, maxLength: 2048 },
+        password: { type: 'string', format: 'password', ...NEW_PASSWORD_LENGTH },
+      },
+      required: ['token', 'password'],
+    },
   })
   @Post('reset')
   @HttpCode(200)

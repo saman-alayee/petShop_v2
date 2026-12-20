@@ -10,6 +10,7 @@ import {
 import {
   dummyPasswordVerify,
   hashPassword,
+  NEW_PASSWORD_LENGTH,
   validatePasswordPolicy,
   verifyPassword,
 } from '../../common/crypto/password';
@@ -522,8 +523,10 @@ export class AuthService {
   }
 
   async reset(input: ResetInput): Promise<{ accepted: boolean }> {
-    const minLength = this.config.get('PASSWORD_MIN_LENGTH', { infer: true });
-    const policyErrors = validatePasswordPolicy(input.password, { minLength });
+    const policyErrors = validatePasswordPolicy(
+      input.password,
+      NEW_PASSWORD_LENGTH,
+    );
     if (policyErrors.length) {
       throw validation(policyErrors);
     }

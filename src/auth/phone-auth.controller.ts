@@ -12,6 +12,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { createZodDto } from 'nestjs-zod';
+import { NEW_PASSWORD_LENGTH } from '../common/crypto/password';
 import { CurrentAuth, Public } from './decorators/auth.decorators';
 import {
   phoneLinkRequestSchema,
@@ -105,14 +106,14 @@ export class PhoneAuthController {
   @ApiOperation({
     summary: 'درخواست کد ثبت‌نام با موبایل',
     description:
-      'مرحلهٔ اول ساخت حساب. شماره و رمز ثابت را بفرستید و `registrationToken` را برای مرحلهٔ تأیید نگه دارید. حساب در این مرحله ساخته نمی‌شود.\n\nدسترسی عمومی.',
+      'مرحلهٔ اول ساخت حساب. شماره و رمز ثابت ۸ تا ۱۶ کاراکتری را بفرستید و `registrationToken` را برای مرحلهٔ تأیید نگه دارید.\n\nدسترسی عمومی.',
   })
   @ApiBody({
     schema: {
       ...passwordBody,
       properties: {
         ...passwordBody.properties,
-        password: { ...passwordField, minLength: 12 },
+        password: { ...passwordField, ...NEW_PASSWORD_LENGTH },
       },
     },
   })

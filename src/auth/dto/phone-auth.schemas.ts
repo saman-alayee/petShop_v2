@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NEW_PASSWORD_LENGTH } from '../../common/crypto/password';
 
 function normalizeDigits(value: string): string {
   return value.replace(/[۰-۹٠-٩]/g, (digit) => {
@@ -37,7 +38,10 @@ export const phoneLinkRequestSchema = phoneRequestSchema.extend({
 });
 
 export const phoneSignUpRequestSchema = phoneRequestSchema.extend({
-  password: z.string().min(12).max(128),
+  password: z
+    .string()
+    .min(NEW_PASSWORD_LENGTH.minLength)
+    .max(NEW_PASSWORD_LENGTH.maxLength),
 });
 
 export const phoneSignUpVerifySchema = phoneVerifySchema.extend({

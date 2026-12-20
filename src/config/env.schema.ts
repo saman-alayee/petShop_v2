@@ -21,7 +21,6 @@ export const envSchema = z
       .int()
       .positive()
       .default(86_400),
-    PASSWORD_MIN_LENGTH: z.coerce.number().int().min(12).max(128).default(12),
     EMAIL_VERIFICATION_REQUIRED: z
       .enum(['true', 'false'])
       .default('false')

@@ -5,6 +5,7 @@ import { AccountStatus, type User } from '@prisma/client';
 import { type Env } from '../../config/env.schema';
 import {
   hashPassword,
+  NEW_PASSWORD_LENGTH,
   validatePasswordPolicy,
   verifyPassword,
 } from '../../common/crypto/password';
@@ -57,8 +58,7 @@ export class PhoneAuthService {
   ) {}
 
   async requestSignUp(phoneNumber: string, password: string) {
-    const minLength = this.config.get('PASSWORD_MIN_LENGTH', { infer: true });
-    const errors = validatePasswordPolicy(password, { minLength });
+    const errors = validatePasswordPolicy(password, NEW_PASSWORD_LENGTH);
     if (errors.length) {
       throw validation(errors);
     }

@@ -1,5 +1,7 @@
 import { hash, verify } from '@node-rs/argon2';
 
+export const NEW_PASSWORD_LENGTH = { minLength: 8, maxLength: 16 } as const;
+
 const COMMON_PASSWORDS = new Set(
   [
     'password',

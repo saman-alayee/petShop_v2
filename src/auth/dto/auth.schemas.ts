@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NEW_PASSWORD_LENGTH } from '../../common/crypto/password';
 import { PRODUCTION_PERMISSIONS } from '../../common/permissions/catalog';
 
 export const roleSchema = z.enum([
@@ -45,7 +46,10 @@ export const tokenInputSchema = z
 export const resetInputSchema = z
   .object({
     token: z.string().min(16).max(2048),
-    password: z.string().min(12).max(128),
+    password: z
+      .string()
+      .min(NEW_PASSWORD_LENGTH.minLength)
+      .max(NEW_PASSWORD_LENGTH.maxLength),
   })
   .strict();
 
